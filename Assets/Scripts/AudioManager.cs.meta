@@ -1,0 +1,17 @@
+fileFormatVersion: 2
+guid: 58dc371078500f34eb47dd01afdff40f
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences:
+  - audioSource: {instanceID: 0}
+  - salto: {fileID: 8300000, guid: ac7665d0c9d88bf40a20f476eda6eff0, type: 3}
+  - moneda: {fileID: 8300000, guid: cb3977f90d5b8a246b4610b9e61ccf12, type: 3}
+  - danio: {fileID: 8300000, guid: 4af58813ad4584641a24f665743d79c4, type: 3}
+  - enemigo: {fileID: 8300000, guid: 8e6ac8ed38ff1ec44b48e105a68dbeab, type: 3}
+  - powerup: {fileID: 8300000, guid: 6cb60e5db54f1454fa0cef4070f7562f, type: 3}
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

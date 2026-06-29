@@ -1,6 +1,6 @@
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public class PlayerController : MonoBehaviour
 {
@@ -8,6 +8,7 @@ public class PlayerController : MonoBehaviour
     public int vida = 3;
 
     public float fuerzaSalto = 10f; 
+    public float fuerzaDobleSalto = 6f;
     public float fuerzaRebote = 6f; 
     public float longitudRaycast = 0.1f; 
     public LayerMask capaSuelo; 
@@ -18,15 +19,21 @@ public class PlayerController : MonoBehaviour
     public bool muerto;
 
     private Rigidbody2D rb; 
+    private Vector3 respawnPoint;
 
     public Animator animator;
-    // Start is called before the first frame update
+
+    // --- Power-Ups ---
+    private bool dobleSaltoActivo = false;
+    private bool invulnerable = false;
+    private int saltosDisponibles = 1;
+
     void Start()
     {
         rb = GetComponent<Rigidbody2D>();
+        respawnPoint = transform.position;
     }
 
-    // Update is called once per frame
     void Update()
     {
         if (!muerto)
@@ -38,9 +45,29 @@ public class PlayerController : MonoBehaviour
                 RaycastHit2D hit = Physics2D.Raycast(transform.position, Vector2.down, longitudRaycast, capaSuelo);
                 enSuelo = hit.collider != null;
 
-                if (enSuelo && Input.GetKeyDown(KeyCode.Space) && !recibiendoDanio)
+                // --- SALTO ---
+                if (Input.GetKeyDown(KeyCode.Space) && !recibiendoDanio)
                 {
-                    rb.AddForce(new Vector2(0f, fuerzaSalto), ForceMode2D.Impulse);
+                    if (enSuelo)
+                    {
+                        rb.velocity = new Vector2(rb.velocity.x, 0);
+                        rb.AddForce(Vector2.up * fuerzaSalto, ForceMode2D.Impulse);
+
+                        // 🔊 SONIDO SALTO
+                        AudioManager.instance.PlaySound(AudioManager.instance.salto);
+
+                        saltosDisponibles = dobleSaltoActivo ? 1 : 0;
+                    }
+                    else if (dobleSaltoActivo && saltosDisponibles > 0)
+                    {
+                        rb.velocity = new Vector2(rb.velocity.x, 0);
+                        rb.AddForce(Vector2.up * fuerzaDobleSalto, ForceMode2D.Impulse);
+
+                        // 🔊 SONIDO DOBLE SALTO
+                        AudioManager.instance.PlaySound(AudioManager.instance.salto);
+
+                        saltosDisponibles--;
+                    }
                 }
             }
 
@@ -55,7 +82,7 @@ public class PlayerController : MonoBehaviour
         animator.SetBool("Atacando", atacando);
         animator.SetBool("muerto", muerto);
     }
-       
+
     public void Movimiento()
     {
         float velocidadX = Input.GetAxis("Horizontal") * Time.deltaTime * velocidad;
@@ -63,35 +90,52 @@ public class PlayerController : MonoBehaviour
         animator.SetFloat("movement", velocidadX * velocidad);
 
         if (velocidadX < 0)
-        {
             transform.localScale = new Vector3(-1, 1, 1);
-        }
+
         if (velocidadX > 0)
-        {
             transform.localScale = new Vector3(1, 1, 1);
-        }
 
         Vector3 posicion = transform.position;
 
         if (!recibiendoDanio)
             transform.position = new Vector3(velocidadX + posicion.x, posicion.y, posicion.z);
     }
+
     public void RecibeDanio(Vector2 direccion, int cantDanio)
     {
-        if(!recibiendoDanio)
+        if (!recibiendoDanio && !invulnerable)
         {
             recibiendoDanio = true;
             vida -= cantDanio;
-            if (vida<=0)
+
+            // 🔊 SONIDO DAÑO
+            AudioManager.instance.PlaySound(AudioManager.instance.danio);
+
+            GameManager.instance.RestarVida();
+
+            if (GameManager.instance.vidas <= 0)
             {
                 muerto = true;
+                SceneManager.LoadScene("GameOver");
             }
-            if (!muerto)
+            else
             {
-                Vector2 rebote = new Vector2(transform.position.x - direccion.x, 0.2f).normalized;
-                rb.AddForce(rebote * fuerzaRebote, ForceMode2D.Impulse);
+                Respawn();
             }
         }
+    }
+
+    public void Respawn()
+    {
+        transform.position = respawnPoint;
+        muerto = false;
+        recibiendoDanio = false;
+        rb.velocity = Vector2.zero;
+    }
+
+    public void SetRespawnPoint(Vector3 newPoint)
+    {
+        respawnPoint = newPoint;
     }
 
     public void DesactivaDanio()
@@ -114,5 +158,21 @@ public class PlayerController : MonoBehaviour
     {
         Gizmos.color = Color.red;
         Gizmos.DrawLine(transform.position, transform.position + Vector3.down * longitudRaycast);
+    }
+
+    public void ActivarDobleSalto()
+    {
+        dobleSaltoActivo = true;
+        saltosDisponibles = 1;
+    }
+
+    public IEnumerator InvulnerableCoroutine(float duracion)
+    {
+        invulnerable = true;
+        yield return new WaitForSeconds(duracion);
+        invulnerable = false;
+
+        HUDController hud = FindObjectOfType<HUDController>();
+        if (hud != null) hud.OcultarPowerUp();
     }
 }

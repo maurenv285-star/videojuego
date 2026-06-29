@@ -8,7 +8,10 @@ public class EnemyController : MonoBehaviour
     public float detectionRadius = 5.0f; 
     public float speed = 2.0f;
     public float fuerzaRebote = 6f;
+    public float fuerzaReboteJugador = 6f; // 👈 rebote al saltar encima
     public int vida = 3;
+
+    public bool usarMovimiento = true;
 
     private Rigidbody2D rb;
     private Vector2 movement;
@@ -18,6 +21,7 @@ public class EnemyController : MonoBehaviour
     private bool playerVivo;
 
     private Animator animator;
+
     void Start()
     {
         playerVivo = true;
@@ -25,19 +29,24 @@ public class EnemyController : MonoBehaviour
         animator = GetComponent<Animator>();
     }
 
-
     void Update()
     {
         if (playerVivo && !muerto)
         {
-            Movimiento();
+            if (usarMovimiento)
+            {
+                Movimiento();
+            }
         }
 
         animator.SetBool("enMovimiento", enMovimiento);
         animator.SetBool("muerto", muerto);
     }
+
     private void Movimiento()
     {
+        if (player == null) return;
+
         float distanceToPlayer = Vector2.Distance(transform.position, player.position);
 
         if (distanceToPlayer < detectionRadius)
@@ -45,16 +54,11 @@ public class EnemyController : MonoBehaviour
             Vector2 direction = (player.position - transform.position).normalized;
 
             if (direction.x < 0)
-            {
                 transform.localScale = new Vector3(-1, 1, 1);
-            }
             if (direction.x > 0)
-            {
                 transform.localScale = new Vector3(1, 1, 1);
-            }
 
             movement = new Vector2(direction.x, 0);
-
             enMovimiento = true;
         }
         else
@@ -62,22 +66,51 @@ public class EnemyController : MonoBehaviour
             movement = Vector2.zero;
             enMovimiento = false;
         }
+
         if (!recibiendoDanio)
             rb.MovePosition(rb.position + movement * speed * Time.deltaTime);
     }
+
     private void OnCollisionEnter2D(Collision2D collision)
     {
         if (collision.gameObject.CompareTag("Player"))
         {
-            Vector2 direccionDanio = new Vector2(transform.position.x, 0);
             PlayerController playerScript = collision.gameObject.GetComponent<PlayerController>();
 
-            playerScript.RecibeDanio(direccionDanio, 1);
-            playerVivo = !playerScript.muerto;
-            if (!playerVivo)
+            if (playerScript == null) return;
+
+            // 👇 DETECTAR SI VIENE DESDE ARRIBA
+            foreach (ContactPoint2D contact in collision.contacts)
             {
-                enMovimiento = false;
+                if (contact.normal.y <= -0.5f)
+                {
+                    // 💀 enemigo muere
+                    RecibeDanio(transform.position, vida);
+
+                    // 🚀 rebote del jugador
+                    Rigidbody2D rbPlayer = collision.gameObject.GetComponent<Rigidbody2D>();
+                    rbPlayer.velocity = new Vector2(rbPlayer.velocity.x, 0);
+                    rbPlayer.AddForce(Vector2.up * fuerzaReboteJugador, ForceMode2D.Impulse);
+
+                    // 🔊 sonido (opcional)
+                    if (AudioManager.instance != null)
+                        AudioManager.instance.PlaySound(AudioManager.instance.enemigo);
+
+                    // ⭐ puntos (opcional)
+                    GameManager.instance.puntaje += 20;
+
+                    return;
+                }
             }
+
+            // ❌ si NO viene desde arriba → daño al jugador
+            Vector2 direccionDanio = new Vector2(transform.position.x, 0);
+            playerScript.RecibeDanio(direccionDanio, 1);
+
+            playerVivo = !playerScript.muerto;
+
+            if (!playerVivo)
+                enMovimiento = false;
         }
     }
 
@@ -85,21 +118,25 @@ public class EnemyController : MonoBehaviour
     {
         if (collision.CompareTag("Espada"))
         {
-            Vector2 direccionDanio = new Vector2(collision.gameObject.transform.position.x, 0);
-
+            Vector2 direccionDanio = new Vector2(collision.transform.position.x, 0);
             RecibeDanio(direccionDanio, 1);
         }
     }
+
     public void RecibeDanio(Vector2 direccion, int cantDanio)
     {
-        if (!recibiendoDanio)
+        if (!recibiendoDanio && !muerto)
         {
-            vida -= cantDanio;
             recibiendoDanio = true;
+            vida -= cantDanio;
+
             if (vida <= 0)
             {
                 muerto = true;
                 enMovimiento = false;
+                animator.SetBool("muerto", true);
+
+                Invoke(nameof(EliminarCuerpo), 0.5f);
             }
             else
             {
@@ -109,16 +146,19 @@ public class EnemyController : MonoBehaviour
             }
         }
     }
+
     IEnumerator DesactivaDanio()
     {
         yield return new WaitForSeconds(0.4f);
         recibiendoDanio = false;
         rb.velocity = Vector2.zero;
     }
+
     public void EliminarCuerpo()
     {
         Destroy(gameObject);
     }
+
     void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.red;
